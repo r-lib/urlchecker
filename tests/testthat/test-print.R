@@ -90,3 +90,75 @@ test_that("print() flags a non-canonical CRAN URL", {
 
   expect_snapshot(print(res))
 })
+
+test_that("print() reports a broken URL in a PDF without warnings (#57)", {
+  root <- withr::local_tempdir()
+  file <- "vignette.pdf"
+  writeBin(
+    c(charToRaw("%PDF-1.4\n"), as.raw(c(0x00, 0x0a))),
+    file.path(root, file)
+  )
+
+  res <- data.frame(
+    URL = "https://example.com/notfound",
+    From = I(list(file)),
+    Status = "404",
+    Message = "Not Found",
+    New = "",
+    CRAN = "",
+    root = root,
+    stringsAsFactors = FALSE
+  )
+  class(res) <- c("urlchecker_db", "check_url_db", "data.frame")
+
+  expect_no_warning(suppressMessages(print(res)))
+  expect_snapshot(print(res))
+})
+
+test_that("print() reports a moved URL in a PDF without warnings (#57)", {
+  root <- withr::local_tempdir()
+  file <- "vignette.pdf"
+  writeBin(
+    c(charToRaw("%PDF-1.4\n"), as.raw(c(0x00, 0x0a))),
+    file.path(root, file)
+  )
+
+  res <- data.frame(
+    URL = "https://example.com/old",
+    From = I(list(file)),
+    Status = "200",
+    Message = "OK",
+    New = "https://example.com/new",
+    CRAN = "",
+    root = root,
+    stringsAsFactors = FALSE
+  )
+  class(res) <- c("urlchecker_db", "check_url_db", "data.frame")
+
+  expect_no_warning(suppressMessages(print(res)))
+  expect_snapshot(print(res))
+})
+
+test_that("print() handles embedded nuls and unlocated URLs in text files (#57)", {
+  root <- withr::local_tempdir()
+  file <- "notes.md"
+  writeBin(
+    c(charToRaw("no matching url here"), as.raw(c(0x00, 0x0a))),
+    file.path(root, file)
+  )
+
+  res <- data.frame(
+    URL = "https://example.com/notfound",
+    From = I(list(file)),
+    Status = "404",
+    Message = "Not Found",
+    New = "",
+    CRAN = "",
+    root = root,
+    stringsAsFactors = FALSE
+  )
+  class(res) <- c("urlchecker_db", "check_url_db", "data.frame")
+
+  expect_no_warning(suppressMessages(print(res)))
+  expect_snapshot(print(res))
+})

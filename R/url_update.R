@@ -27,8 +27,14 @@ url_update <- function(path = ".", results = url_check(path, fail = FALSE)) {
         from <- c(from, "README.Rmd")
       }
       for (file in from) {
+        if (is_pdf(file)) {
+          cli::cli_alert_warning(
+            "Cannot update {.url {old}} in PDF file {.file {file}}."
+          )
+          next
+        }
         file_path <- file.path(root, file)
-        data <- readLines(file_path)
+        data <- readLines(file_path, warn = FALSE, skipNul = TRUE)
         data <- gsub(old, new, data, fixed = TRUE)
         writeLines(data, file_path)
         cli::cli_alert_success(

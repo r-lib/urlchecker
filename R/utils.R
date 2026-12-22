@@ -13,6 +13,11 @@ is_package_tarball <- function(path) {
     grepl("\\.tar\\.gz$", path, ignore.case = TRUE)
 }
 
+# TRUE if `path` has a `.pdf` extension (case-insensitive).
+is_pdf <- function(path) {
+  tolower(tools::file_ext(path)) == "pdf"
+}
+
 # Unpack a source package tarball into a fresh temporary directory and return
 # the path to the package root inside it. A source tarball holds the package in
 # a single top-level directory (named after the package); we return that

@@ -24,3 +24,11 @@
       http://{host}/notfound
       ^~~
 
+# url_update() skips PDF files without modifying them or warning (#57)
+
+    Code
+      url_update(root, results = res)
+    Message
+      ! Cannot update <https://example.com/old> in PDF file 'vignette.pdf'.
+      v All URLs are correct!
+

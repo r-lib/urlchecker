@@ -76,3 +76,26 @@ test_that("url_update() leaves plain errors untouched", {
 
   expect_equal(readLines(file.path(root, file)), bad)
 })
+
+test_that("url_update() skips PDF files without modifying them or warning (#57)", {
+  root <- withr::local_tempdir()
+  file <- "vignette.pdf"
+  raw_pdf <- c(charToRaw("%PDF-1.4\n"), as.raw(c(0x00, 0x0a)))
+  writeBin(raw_pdf, file.path(root, file))
+
+  res <- data.frame(
+    URL = "https://example.com/old",
+    From = I(list(file)),
+    Status = "200",
+    Message = "OK",
+    New = "https://example.com/new",
+    CRAN = "",
+    root = root,
+    stringsAsFactors = FALSE
+  )
+  class(res) <- c("urlchecker_db", "check_url_db", "data.frame")
+
+  expect_no_warning(suppressMessages(url_update(root, results = res)))
+  expect_snapshot(url_update(root, results = res))
+  expect_equal(readBin(file.path(root, file), "raw", n = 100L), raw_pdf)
+})

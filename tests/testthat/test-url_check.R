@@ -340,3 +340,81 @@ test_that("url_check() works serially and in parallel", {
   expect_equal(serial$URL, web$url("/notfound"))
   expect_equal(parallel$URL, web$url("/notfound"))
 })
+
+test_that("url_check() checks a PDF with embedded nuls without warnings (#57)", {
+  skip_on_cran()
+  skip_if_not(nzchar(Sys.which("pdftohtml")), "pdftohtml is not available")
+  skip_if_not_installed("xml2")
+
+  web <- local_url_server()
+  bad <- web$url("/notfound")
+
+  header <- c(
+    charToRaw("%PDF-1.4\n%"),
+    as.raw(c(0xe2, 0xe3, 0xcf, 0xd3, 0x00, 0x0a))
+  )
+  stream_bytes <- c(
+    charToRaw("BT /F1 12 Tf 72 705 Td (link) Tj ET\n"),
+    as.raw(c(0x25, 0x00, 0x0a))
+  )
+  objs <- list(
+    charToRaw("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"),
+    charToRaw("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"),
+    charToRaw(paste0(
+      "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] ",
+      "/Resources << /Font << /F1 6 0 R >> >> ",
+      "/Annots [4 0 R] /Contents 5 0 R >>\nendobj\n"
+    )),
+    charToRaw(sprintf(
+      paste0(
+        "4 0 obj\n<< /Type /Annot /Subtype /Link /Rect [50 690 200 730] ",
+        "/A << /S /URI /URI (%s) >> >>\nendobj\n"
+      ),
+      bad
+    )),
+    c(
+      charToRaw(sprintf(
+        "5 0 obj\n<< /Length %d >>\nstream\n",
+        length(stream_bytes)
+      )),
+      stream_bytes,
+      charToRaw("endstream\nendobj\n")
+    ),
+    charToRaw(paste0(
+      "6 0 obj\n<< /Type /Font /Subtype /Type1 ",
+      "/BaseFont /Helvetica >>\nendobj\n"
+    ))
+  )
+  body <- header
+  offsets <- integer(length(objs))
+  for (i in seq_along(objs)) {
+    offsets[i] <- length(body)
+    body <- c(body, objs[[i]])
+  }
+  xref_pos <- length(body)
+  xref_lines <- c(
+    sprintf("xref\n0 %d\n0000000000 65535 f \n", length(objs) + 1L),
+    vapply(offsets, function(o) sprintf("%010d 00000 n \n", o), "")
+  )
+  trailer <- sprintf(
+    "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n",
+    length(objs) + 1L,
+    xref_pos
+  )
+  raw_pdf <- c(
+    body,
+    charToRaw(paste(xref_lines, collapse = "")),
+    charToRaw(trailer)
+  )
+
+  dir <- withr::local_tempdir()
+  pdf_path <- file.path(dir, "test.pdf")
+  writeBin(raw_pdf, pdf_path)
+
+  expect_no_warning(
+    expect_error(
+      suppressMessages(url_check(pdf_path, progress = FALSE)),
+      "invalid URL"
+    )
+  )
+})

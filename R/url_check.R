@@ -240,20 +240,19 @@ print.urlchecker_db <- function(x, ...) {
       file_path <- file.path(root, file)
 
       # An empty URL (e.g. Markdown `[]()`) has no text to locate within the
-      # file, so report it without a source-line pointer (#47).
-      if (!nzchar(url)) {
-        loc <- cli::style_hyperlink(
-          text = file,
-          url = paste0("file://", file_path)
-        )
-        detail <- if (nzchar(status)) paste0(status, ": ", message) else message
-        cli::cli_alert_danger("{.strong Error:} {loc} {.emph {detail}}")
+      # file (#47), and PDFs are binary rather than line-oriented text (#57).
+      if (!nzchar(url) || is_pdf(file)) {
+        print_url_without_line(file, file_path, url, status, message, new)
         next
       }
 
-      data <- readLines(file_path)
+      data <- readLines(file_path, warn = FALSE, skipNul = TRUE)
       match <- regexpr(url, data, fixed = TRUE)
       lines <- which(match != -1)
+      if (!length(lines)) {
+        print_url_without_line(file, file_path, url, status, message, new)
+        next
+      }
       starts <- match[match != -1]
       ends <- starts + attr(match, "match.length")[match != -1]
       for (i in seq_along(lines)) {
@@ -291,4 +290,32 @@ print.urlchecker_db <- function(x, ...) {
   }
 
   invisible(x)
+}
+
+print_url_without_line <- function(file, file_path, url, status, message, new) {
+  loc <- cli::style_hyperlink(
+    text = file,
+    url = paste0("file://", file_path)
+  )
+  if (nzchar(new)) {
+    cli::cli_alert_warning(
+      "
+      {.strong Warning:} {loc} {.emph Moved}
+      {url}
+      {new}
+      "
+    )
+    return(invisible())
+  }
+  detail <- if (nzchar(status)) paste0(status, ": ", message) else message
+  if (!nzchar(url)) {
+    cli::cli_alert_danger("{.strong Error:} {loc} {.emph {detail}}")
+  } else {
+    cli::cli_alert_danger(
+      "
+      {.strong Error:} {loc} {.emph {detail}}
+      {url}
+      "
+    )
+  }
 }
